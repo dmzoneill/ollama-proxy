@@ -6,13 +6,13 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/daoneill/ollama-proxy/pkg/cmdexec"
 	"github.com/daoneill/ollama-proxy/pkg/logging"
 	"go.uber.org/zap"
 )
@@ -139,9 +139,12 @@ func (tm *Monitor) updateAll() {
 
 // getNVIDIAState reads NVIDIA GPU thermal state via nvidia-smi
 func (tm *Monitor) getNVIDIAState() (*State, error) {
-	cmd := exec.Command("nvidia-smi",
+	cmd, err := cmdexec.Command("nvidia-smi",
 		"--query-gpu=temperature.gpu,fan.speed,power.draw,utilization.gpu,clocks_throttle_reasons.active",
 		"--format=csv,noheader,nounits")
+	if err != nil {
+		return nil, fmt.Errorf("nvidia-smi failed: %w", err)
+	}
 
 	output, err := cmd.Output()
 	if err != nil {
@@ -273,7 +276,10 @@ func (tm *Monitor) getCPUState() (*State, error) {
 	}
 
 	// Read CPU temperature from sensors
-	cmd := exec.Command("sensors", "-u")
+	cmd, err := cmdexec.Command("sensors", "-u")
+	if err != nil {
+		return tm.getCPUStateFallback()
+	}
 	output, err := cmd.Output()
 	if err != nil {
 		// Fallback to reading thermal zones

@@ -2,9 +2,11 @@ package virtual
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 
+	"github.com/daoneill/ollama-proxy/pkg/cmdexec"
 	"go.uber.org/zap"
 )
 
@@ -50,41 +52,40 @@ func DetectAudioSystem(logger *zap.Logger) (AudioSystem, error) {
 	return nil, fmt.Errorf("no supported audio system detected (tried Pipewire, PulseAudio)")
 }
 
+// isSocketPath reports whether path exists and is a Unix domain socket.
+func isSocketPath(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode()&os.ModeSocket != 0
+}
+
 // isPipewireRunning checks if Pipewire is running
 func isPipewireRunning() bool {
 	// Method 1: Check if pw-cli exists and can connect
-	cmd := exec.Command("pw-cli", "info", "0")
-	if err := cmd.Run(); err == nil {
+	if cmd, err := cmdexec.Command("pw-cli", "info", "0"); err == nil && cmd.Run() == nil {
 		return true
 	}
 
 	// Method 2: Check for pipewire process
-	cmd = exec.Command("pgrep", "-x", "pipewire")
-	if err := cmd.Run(); err == nil {
+	if cmd, err := cmdexec.Command("pgrep", "-x", "pipewire"); err == nil && cmd.Run() == nil {
 		return true
 	}
 
 	// Method 3: Check if PipeWire socket exists
-	cmd = exec.Command("test", "-S", "/run/user/1000/pipewire-0")
-	if err := cmd.Run(); err == nil {
-		return true
-	}
-
-	return false
+	return isSocketPath("/run/user/1000/pipewire-0")
 }
 
 // isPulseAudioRunning checks if PulseAudio is running
 func isPulseAudioRunning() bool {
 	// Method 1: Try pactl info
-	cmd := exec.Command("pactl", "info")
-	output, err := cmd.CombinedOutput()
-	if err == nil && strings.Contains(string(output), "Server Name:") {
-		return true
+	if cmd, err := cmdexec.Command("pactl", "info"); err == nil {
+		output, runErr := cmd.CombinedOutput()
+		if runErr == nil && strings.Contains(string(output), "Server Name:") {
+			return true
+		}
 	}
 
 	// Method 2: Check for pulseaudio process
-	cmd = exec.Command("pgrep", "-x", "pulseaudio")
-	if err := cmd.Run(); err == nil {
+	if cmd, err := cmdexec.Command("pgrep", "-x", "pulseaudio"); err == nil && cmd.Run() == nil {
 		return true
 	}
 

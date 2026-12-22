@@ -3,7 +3,6 @@ package virtual
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -180,14 +179,24 @@ func (v *V4L2Loopback) IsLoaded() bool {
 	return v.loaded && v.isModuleLoaded()
 }
 
+// hasLoadedModule reports whether /proc/modules content lists moduleName.
+func hasLoadedModule(procModules, moduleName string) bool {
+	prefix := moduleName + " "
+	for _, line := range strings.Split(procModules, "\n") {
+		if strings.HasPrefix(line, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 // isModuleLoaded checks if v4l2loopback module is currently loaded
 func (v *V4L2Loopback) isModuleLoaded() bool {
-	cmd := exec.Command("lsmod")
-	output, err := cmd.Output()
+	data, err := os.ReadFile("/proc/modules")
 	if err != nil {
 		return false
 	}
-	return strings.Contains(string(output), "v4l2loopback")
+	return hasLoadedModule(string(data), "v4l2loopback")
 }
 
 // waitForDevice waits for a device to appear in /dev
